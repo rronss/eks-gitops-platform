@@ -20,8 +20,6 @@ REPO_ROOT="$(cd "$SCRIPT_DIR/.." && pwd)"
 TERRAFORM_DIR="$REPO_ROOT/terraform"
 ARGOCD_APPS_DIR="$REPO_ROOT/argocd/apps"
 
-AWS_REGION="${AWS_REGION:-us-east-1}"
-
 log() { printf '\n\033[1;34m==>\033[0m %s\n' "$1"; }
 
 require_cmd() {
@@ -35,6 +33,15 @@ for cmd in terraform aws kubectl helm; do
   require_cmd "$cmd"
 done
 
+# The required variables have no defaults. Without this file, terraform apply
+# would stop and ask for each value.
+if [ ! -f "$TERRAFORM_DIR/terraform.tfvars" ]; then
+  echo "Missing $TERRAFORM_DIR/terraform.tfvars" >&2
+  echo "Create it from the example and edit the values:" >&2
+  echo "  cp $TERRAFORM_DIR/example.tfvars $TERRAFORM_DIR/terraform.tfvars" >&2
+  exit 1
+fi
+
 log "Checking AWS credentials"
 aws sts get-caller-identity >/dev/null
 
@@ -45,7 +52,10 @@ log "Terraform apply (VPC + EKS + RDS + ECR + app namespace/Secret)"
 terraform -chdir="$TERRAFORM_DIR" apply -auto-approve
 
 CLUSTER_NAME="$(terraform -chdir="$TERRAFORM_DIR" output -raw cluster_name)"
-log "Cluster name: $CLUSTER_NAME"
+# The region also comes from Terraform (var.aws_region), so the kubeconfig
+# always points at the region the cluster was created in.
+AWS_REGION="$(terraform -chdir="$TERRAFORM_DIR" output -raw aws_region)"
+log "Cluster name: $CLUSTER_NAME ($AWS_REGION)"
 
 log "Updating kubeconfig"
 aws eks update-kubeconfig --name "$CLUSTER_NAME" --region "$AWS_REGION"
@@ -83,6 +93,10 @@ terraform -chdir="$TERRAFORM_DIR" output -json ecr_repository_urls
 
 cat <<'EOF'
 
+NOTE: the backend and frontend pods stay in ImagePullBackOff until their
+images are pushed to the ECR repositories above. This script does not build
+the images: the app source code is in another repository.
+
 Next steps:
   - Access ArgoCD UI:
       kubectl port-forward svc/argocd-server -n argocd 8080:443
@@ -91,9 +105,11 @@ Next steps:
   - Check ingress-nginx external address:
       kubectl get svc -n ingress-nginx
 
-  - Build + push app images (first time / after code changes), then apply
-    argocd/apps/backend.yaml and argocd/apps/frontend.yaml — see the repo
-    README for exact docker build/push and Helm values.yaml steps.
+  - Build + push app images (first time / after code changes) and set
+    image.repository / image.tag in helm/backend/values.yaml and
+    helm/frontend/values.yaml — see "Deploying the App" in the repo README
+    for the exact steps. The ArgoCD Applications were already applied above,
+    so there is nothing else to apply.
 
   - Remember to run ./scripts/destroy-cluster.sh when done for the day
     to avoid paying for the cluster + NAT gateway + RDS instance overnight.

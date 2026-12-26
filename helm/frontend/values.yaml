@@ -17,9 +17,24 @@ resources:
     cpu: 200m
     memory: 128Mi
 
-# The backend Service this chart's Ingress routes "/api" to. Must match the
-# ArgoCD `helm.releaseName` used for the backend chart (Release name becomes
-# the Service name) and live in the same namespace.
+# nginx serves the built static files, so "/" answers when the container is up.
+livenessProbe:
+  httpGet:
+    path: /
+    port: 80
+  initialDelaySeconds: 10
+  periodSeconds: 10
+
+readinessProbe:
+  httpGet:
+    path: /
+    port: 80
+  initialDelaySeconds: 5
+  periodSeconds: 5
+
+# The backend Service this chart's Ingress routes "/api" to. The backend chart
+# gives its Service the fixed name "backend" (helm/backend/templates/service.yaml),
+# so serviceName must stay "backend" and both charts must be in the same namespace.
 backend:
   serviceName: backend
   servicePort: 8000

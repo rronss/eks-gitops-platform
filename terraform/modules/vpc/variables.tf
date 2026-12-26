@@ -26,5 +26,4 @@ variable "private_subnets" {
 variable "single_nat_gateway" {
   description = "Route all private subnets through one NAT Gateway instead of one per availability zone"
   type        = bool
-  default     = true
 }

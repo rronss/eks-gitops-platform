@@ -3,10 +3,16 @@ variable "project_name" {
   type        = string
 }
 
+# No default here on purpose: the root module always passes this, so the
+# version is set in one place only (terraform/variables.tf).
 variable "kubernetes_version" {
   description = "Kubernetes version for the EKS control plane"
   type        = string
-  default     = "1.33"
+}
+
+variable "endpoint_public_access_cidrs" {
+  description = "CIDR blocks allowed to reach the public EKS API endpoint"
+  type        = list(string)
 }
 
 variable "vpc_id" {

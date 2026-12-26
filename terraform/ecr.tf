@@ -1,5 +1,5 @@
-# ECR repositories for the app images (built locally / by CI, pulled by the
-# EKS nodes at deploy time). One repo per image, named in var.ecr_repositories.
+# ECR repositories for the app images (built and pushed by hand for now,
+# pulled by the EKS nodes at deploy time). One repo per image, named in var.ecr_repositories.
 resource "aws_ecr_repository" "app" {
   for_each = toset(var.ecr_repositories)
 

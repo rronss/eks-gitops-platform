@@ -54,14 +54,24 @@ variable "allocated_storage" {
   default     = 20
 }
 
+# The four settings below have no default here: the root module always passes
+# them, so their defaults live in one place only (terraform/variables.tf).
 variable "multi_az" {
   description = "Whether to run a standby replica in a second AZ (extra cost)"
   type        = bool
-  default     = false
 }
 
 variable "backup_retention_period" {
   description = "Number of days to retain automated backups"
   type        = number
-  default     = 1
+}
+
+variable "skip_final_snapshot" {
+  description = "Skip the final snapshot when the instance is destroyed"
+  type        = bool
+}
+
+variable "deletion_protection" {
+  description = "Block deletion of the instance until this is set back to false"
+  type        = bool
 }

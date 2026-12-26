@@ -9,6 +9,8 @@ module "vpc" {
   private_subnets = var.private_subnets
 
   availability_zones = var.availability_zones
+
+  single_nat_gateway = var.single_nat_gateway
 }
 
 module "eks" {
@@ -19,6 +21,8 @@ module "eks" {
   vpc_id             = module.vpc.vpc_id
   private_subnet_ids = module.vpc.private_subnet_ids
   kubernetes_version = var.kubernetes_version
+
+  endpoint_public_access_cidrs = var.endpoint_public_access_cidrs
 
   node_instance_types = var.node_instance_types
   node_desired_size   = var.node_desired_size
@@ -41,4 +45,9 @@ module "rds" {
 
   instance_class    = var.db_instance_class
   allocated_storage = var.db_allocated_storage
+
+  multi_az                = var.db_multi_az
+  backup_retention_period = var.db_backup_retention_period
+  skip_final_snapshot     = var.db_skip_final_snapshot
+  deletion_protection     = var.db_deletion_protection
 }

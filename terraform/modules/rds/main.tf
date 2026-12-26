@@ -55,8 +55,11 @@ resource "aws_db_instance" "this" {
   publicly_accessible = false
 
   multi_az            = var.multi_az
-  skip_final_snapshot = true
-  deletion_protection = false
+  deletion_protection = var.deletion_protection
+
+  # AWS needs a snapshot name when the final snapshot is not skipped.
+  skip_final_snapshot       = var.skip_final_snapshot
+  final_snapshot_identifier = var.skip_final_snapshot ? null : "${var.project_name}-db-final"
 
   backup_retention_period = var.backup_retention_period
 }

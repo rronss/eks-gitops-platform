@@ -15,7 +15,8 @@ resource "kubernetes_namespace" "app" {
   depends_on = [module.eks]
 }
 
-# Signs the backend's JWTs. Generated once and stored only in the cluster.
+# Signs the backend's JWTs. Generated once by Terraform, so the value is kept
+# in the Terraform state as well as in the cluster Secret below.
 resource "random_password" "backend_secret_key" {
   length  = 32
   special = false

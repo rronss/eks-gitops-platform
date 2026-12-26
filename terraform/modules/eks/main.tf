@@ -11,6 +11,9 @@ module "eks" {
   # Keep the API endpoint public for learning/dev so kubectl works from your
   # laptop without a VPN or bastion. Lock this down in production.
   endpoint_public_access = true
+  # Who can reach that public endpoint. Open to everyone by default; set
+  # endpoint_public_access_cidrs in terraform.tfvars to your own IP /32.
+  endpoint_public_access_cidrs = var.endpoint_public_access_cidrs
 
   # Adds the identity running `terraform apply` as a cluster admin via an
   # EKS access entry, so `kubectl` works immediately after apply.

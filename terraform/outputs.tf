@@ -33,6 +33,13 @@ output "nat_gateway_ids" {
   value       = module.vpc.nat_gateway_ids
 }
 
+# Read by scripts/init-cluster.sh and scripts/destroy-cluster.sh, so the
+# scripts always use the same region Terraform deployed to.
+output "aws_region" {
+  description = "AWS region the stack is deployed in"
+  value       = var.aws_region
+}
+
 output "cluster_name" {
   description = "Name of the EKS cluster"
   value       = module.eks.cluster_name
@@ -71,12 +78,6 @@ output "db_name" {
 output "db_username" {
   description = "Database master username"
   value       = module.rds.db_username
-}
-
-output "db_password" {
-  description = "Database master password"
-  value       = module.rds.db_password
-  sensitive   = true
 }
 
 output "ecr_repository_urls" {

@@ -1,8 +1,12 @@
-# AWS EKS Platform
+# AWS EKS GitOps Platform
 
-Production-style AWS platform for deploying and operating applications on Kubernetes using **Terraform**, **Amazon EKS**, **Helm**, and **ArgoCD**.
+[![CI](https://github.com/rronss/aws-eks-platform/actions/workflows/ci.yml/badge.svg)](https://github.com/rronss/aws-eks-platform/actions/workflows/ci.yml) ![AWS](https://img.shields.io/badge/AWS-EKS_%7C_RDS_%7C_ECR_%7C_VPC-232F3E?style=flat-square&logo=amazonwebservices&logoColor=white) ![Terraform](https://img.shields.io/badge/Terraform-modules-7B42BC?style=flat-square&logo=terraform&logoColor=white) ![Kubernetes](https://img.shields.io/badge/Kubernetes-1.35-326CE5?style=flat-square&logo=kubernetes&logoColor=white) ![Helm](https://img.shields.io/badge/Helm-charts-0F1689?style=flat-square&logo=helm&logoColor=white) ![ArgoCD](https://img.shields.io/badge/ArgoCD-GitOps-EF7B4D?style=flat-square&logo=argo&logoColor=white)
+
+Production-style AWS platform for deploying and operating applications on Kubernetes using **Terraform**, **Amazon EKS**, **Helm**, and **ArgoCD**. Git is the single source of truth: ArgoCD deploys the Helm charts in this repository and reverts manual changes in the cluster.
 
 This repository focuses on **infrastructure and GitOps**. The application source code lives in a separate repository.
+
+[Architecture](#architecture) · [Status](#current-status) · [Getting started](#getting-started--terraform) · [Deploying the app](#deploying-the-app-tm-project) · [Cost](#cost-awareness) · [Known limitations](#known-limitations) · [Roadmap](#roadmap)
 
 ## Project Goals
 
@@ -10,30 +14,31 @@ This repository focuses on **infrastructure and GitOps**. The application source
 * Deploy and manage an Amazon EKS cluster
 * Use GitOps with ArgoCD for continuous deployment
 * Deploy applications with Helm
-* Monitor the platform with Prometheus, Grafana, and Loki
+* Monitor the platform with Prometheus, Grafana, and Loki (planned, not built yet)
 * Demonstrate production-oriented DevOps and Platform Engineering practices
 
 ## Architecture
 
+How it works today:
+
+```mermaid
+flowchart LR
+    dev["Application repo<br/>(separate)"] -- "docker build + push<br/>(by hand)" --> ecr[("Amazon ECR")]
+    dev -- "edit image tag in<br/>helm/*/values.yaml" --> git["This repo<br/>Helm charts + ArgoCD apps"]
+    git -- "watches main" --> argo["ArgoCD"]
+
+    subgraph aws["AWS VPC (Terraform)"]
+        subgraph eks["Amazon EKS, private subnets"]
+            argo -- "sync + self-heal" --> apps["Frontend + Backend<br/>behind NGINX Ingress"]
+        end
+        apps --> rds[("RDS PostgreSQL<br/>private subnets")]
+    end
+
+    ecr -. "image pull" .-> apps
+    user(["Browser"]) -- "HTTP via load balancer" --> apps
 ```
-Application Repository
-        │
-GitHub Actions (CI)
-        │
-Build Docker Images
-        │
-Push Images to Amazon ECR
-        │
-Update Deployment Configuration
-        │
-ArgoCD
-        │
-Amazon EKS
-        │
-Frontend + Backend
-        │
-Amazon RDS PostgreSQL
-```
+
+Planned: a GitHub Actions pipeline in the application repository that does the build, push and tag update steps. The CI in this repository only checks the Terraform and Helm files.
 
 ## Technology Stack
 
@@ -47,8 +52,8 @@ Amazon RDS PostgreSQL
 | Package manager | Helm |
 | GitOps | ArgoCD |
 | Ingress | NGINX Ingress Controller |
-| Observability | Prometheus, Grafana, Loki |
-| CI | GitHub Actions |
+| Observability (planned) | Prometheus, Grafana, Loki |
+| CI | GitHub Actions (Terraform fmt/validate, Helm lint/template) |
 
 ## Repository Structure
 
@@ -71,10 +76,8 @@ Amazon RDS PostgreSQL
 │   ├── backend/            # FastAPI backend chart
 │   └── frontend/           # React/Vite frontend chart (+ Ingress)
 ├── argocd/apps/            # ArgoCD Application manifests (GitOps)
-├── monitoring/             # Prometheus / Grafana / Loki config (planned)
 ├── scripts/                # init-cluster.sh / destroy-cluster.sh
-├── docs/                   # Additional documentation (planned)
-└── .github/                # GitHub Actions workflows (planned)
+└── .github/workflows/      # CI: Terraform fmt/validate, Helm lint/template
 ```
 
 ## Current Status
@@ -87,8 +90,9 @@ Amazon RDS PostgreSQL
 | 4 | RDS PostgreSQL | Done |
 | 5 | ECR repos + app namespace/Secret | Done |
 | 6 | Application Helm charts (backend/frontend) | Done |
-| 7 | CI/CD (GitHub Actions → ECR) | Planned |
-| 8 | Monitoring stack | Planned |
+| 7 | CI checks in this repo (Terraform fmt/validate, Helm lint/template) | Done |
+| 8 | Image build + push pipeline (GitHub Actions → ECR) | Planned |
+| 9 | Monitoring stack | Planned |
 
 ## Prerequisites
 
@@ -110,11 +114,13 @@ aws configure
 aws sts get-caller-identity
 ```
 
-Ensure your IAM policy allows the region you deploy into (this project defaults to **us-east-1**).
+Ensure your IAM policy allows the region you deploy into (`example.tfvars` uses **us-east-1**).
 
-## Getting Started — Terraform (VPC)
+## Getting Started — Terraform
 
-To bring up the whole platform in one go, run `./scripts/init-cluster.sh`. The steps below only build the VPC.
+To bring up the whole platform in one go, run `./scripts/init-cluster.sh`. The steps below run only the Terraform part by hand.
+
+`terraform apply` in this folder creates everything in it, not only the VPC: the VPC, the EKS cluster and nodes, the RDS database, the ECR repositories, the app namespace and its Secret. These cost money while they run (see [Cost Awareness](#cost-awareness)).
 
 ### 1. Configure variables
 
@@ -127,7 +133,7 @@ cp example.tfvars terraform.tfvars
 
 Key settings in `terraform.tfvars`:
 
-| Variable | Description | Default |
+| Variable | Description | Value in `example.tfvars` |
 |---|---|---|
 | `project_name` | Prefix for resource names and tags | `aws-eks-platform` |
 | `aws_region` | AWS region | `us-east-1` |
@@ -135,6 +141,12 @@ Key settings in `terraform.tfvars`:
 | `availability_zones` | AZs for subnet placement | `us-east-1a`, `us-east-1b` |
 | `public_subnets` | Public subnet CIDRs (one per AZ) | `10.0.1.0/24`, `10.0.2.0/24` |
 | `private_subnets` | Private subnet CIDRs (EKS nodes, RDS) | `10.0.10.0/24`, `10.0.20.0/24` |
+
+These six have no default, so they must be set. Other settings have defaults in `variables.tf` and can be changed in `terraform.tfvars` too:
+
+* `endpoint_public_access_cidrs` — who can reach the public EKS API endpoint. The default is `["0.0.0.0/0"]` (everyone). Set it to your own IP, for example `["203.0.113.10/32"]`.
+* `single_nat_gateway` — `true` by default (one shared NAT Gateway).
+* `db_multi_az`, `db_backup_retention_period`, `db_skip_final_snapshot`, `db_deletion_protection` — database safety settings. The defaults are lab settings (see [Known Limitations](#known-limitations)).
 
 ### 2. Initialize Terraform
 
@@ -156,11 +168,11 @@ terraform plan
 terraform apply
 ```
 
-This creates the VPC stack: VPC, public/private subnets across two AZs, Internet Gateway, and a single NAT Gateway (cost-optimized for dev/lab).
+This creates the whole stack: the VPC (public/private subnets across two AZs, Internet Gateway, and a single NAT Gateway, cost-optimized for dev/lab), the EKS cluster and its node group, the RDS PostgreSQL instance, the ECR repositories, and the app namespace with the backend Secret.
 
 ### 5. Read outputs
 
-Root `outputs.tf` re-exports values from the VPC module:
+Root `outputs.tf` re-exports values from the modules:
 
 ```bash
 terraform output
@@ -175,7 +187,9 @@ terraform output -json
 terraform destroy
 ```
 
-Run destroy when you are not actively using the environment — the NAT Gateway incurs hourly charges.
+Run destroy when you are not actively using the environment — the NAT Gateway, the EKS cluster, the nodes and the RDS instance all incur hourly charges.
+
+If ArgoCD and the apps are installed, use `./scripts/destroy-cluster.sh` instead: it deletes the ArgoCD apps (and the ingress load balancer) first, then runs `terraform destroy`. It asks you to type `destroy` before it starts (`--yes` skips the question).
 
 ## Terraform Layout
 
@@ -201,7 +215,7 @@ The VPC module wraps [`terraform-aws-modules/vpc/aws`](https://registry.terrafor
 
 * **Public subnets** — resources that need direct internet access (load balancers)
 * **Private subnets** — EKS worker nodes and RDS (outbound via NAT)
-* **Single NAT Gateway** — one shared NAT for all private subnets (lower cost for dev; set `single_nat_gateway = false` in the module for HA in production)
+* **Single NAT Gateway** — one shared NAT for all private subnets (lower cost for dev; set `single_nat_gateway = false` in `terraform.tfvars` for HA in production)
 * **EKS subnet tags** — `kubernetes.io/role/elb` and `kubernetes.io/role/internal-elb` so the AWS Load Balancer Controller can discover subnets later
 
 ## Verify with AWS CLI
@@ -237,17 +251,21 @@ This repository is responsible for:
 * Kubernetes platform configuration
 * GitOps configuration
 * Application deployment configuration
-* Monitoring and observability
+* Monitoring and observability (planned)
 
 This repository does **not** contain application source code.
 
 ## Deployment Flow
 
-1. The application repository builds and tests the application.
-2. Docker images are pushed to Amazon ECR.
-3. Deployment configuration is updated in this repository.
-4. ArgoCD detects the change.
+How it works today:
+
+1. The Docker images are built from the application repository by hand.
+2. The images are pushed to Amazon ECR by hand.
+3. `image.tag` in `helm/backend/values.yaml` / `helm/frontend/values.yaml` is edited by hand, committed and pushed to this repository.
+4. ArgoCD detects the change in Git.
 5. ArgoCD deploys the new version to Amazon EKS.
+
+Planned: steps 1–3 done by a GitHub Actions pipeline in the application repository.
 
 ## Deploying the App (TM-Project)
 
@@ -320,6 +338,8 @@ Resources that incur ongoing charges even when idle:
 | RDS PostgreSQL | `db.t4g.micro` ≈ $12/month (or ~$0.016/hr while running) |
 | ECR storage | Negligible for a few images; lifecycle policy keeps only the last 10 |
 
+Not included in the table: the load balancer created by ingress-nginx and the public IPv4 address charges.
+
 Use `./scripts/destroy-cluster.sh` (or `terraform destroy`) to remove the whole stack when not in use — this is the main lever for cost control while learning. Set an [AWS Budget](https://docs.aws.amazon.com/cost-management/latest/userguide/budgets-create.html) alert on your account.
 
 ## Git and Secrets
@@ -327,7 +347,7 @@ Use `./scripts/destroy-cluster.sh` (or `terraform destroy`) to remove the whole 
 The following are **gitignored** and must stay local:
 
 * `terraform.tfvars` — your environment-specific values
-* `*.tfstate` — Terraform state (contains resource IDs and metadata)
+* `*.tfstate` — Terraform state (contains resource IDs and metadata, and also the database password and the app secret key in plain text)
 * `.terraform/` — downloaded providers and modules
 
 **Committed** to git:
@@ -335,16 +355,34 @@ The following are **gitignored** and must stay local:
 * `terraform/example.tfvars` — template for teammates
 * `terraform/.terraform.lock.hcl` — pins provider versions
 
+## Known Limitations
+
+What is not production-ready today:
+
+* Terraform state is local and holds the database password and the app secret key in plain text. Planned: remote encrypted state.
+* The app is served over plain HTTP, with no TLS, and CORS is open (`CORS_ORIGINS = "*"`).
+* The app connects to the database with the RDS master user.
+* The public EKS API endpoint is open to every IP by default. Set `endpoint_public_access_cidrs` to your own IP `/32`.
+* The database uses lab settings by default: no final snapshot on destroy, no deletion protection, 1 day of backups, single AZ.
+* Not every version is pinned: the ArgoCD chart is installed without `--version`, ingress-nginx uses `4.*`, and the EKS add-ons use `most_recent`.
+* Images must be built and pushed to ECR by hand before the apps become healthy.
+* The image registry in `helm/backend/values.yaml` and `helm/frontend/values.yaml` points at the author's AWS account. Anyone else must change it.
+* The community ingress-nginx controller was [retired by the Kubernetes project](https://kubernetes.io/blog/2025/11/11/ingress-nginx-retirement/) (announced 11 Nov 2025, best-effort maintenance until March 2026). Planned: move to Gateway API or another maintained controller.
+
 ## Roadmap
 
-1. **EKS** — cluster, managed node group, IRSA
-2. **Ingress + GitOps** — NGINX Ingress Controller, ArgoCD bootstrap
-3. **Applications** — Helm charts, ArgoCD Applications
-4. **Data** — RDS PostgreSQL in private subnets
-5. **CI/CD** — GitHub Actions pipeline in the application repo
-6. **Observability** — kube-prometheus-stack, Loki, Grafana dashboards
-7. **Remote state** — S3 backend + DynamoDB locking for team use
+Done:
 
-## License
+* **EKS** — cluster, managed node group, OIDC provider
+* **Ingress + GitOps** — NGINX Ingress Controller, ArgoCD bootstrap
+* **Applications** — Helm charts, ArgoCD Applications
+* **Data** — RDS PostgreSQL in private subnets
+* **CI checks** — Terraform fmt/validate and Helm lint/template in this repo
 
-See repository license file (if applicable).
+Planned:
+
+1. **CI/CD** — GitHub Actions pipeline in the application repo (build, push to ECR, update the image tag)
+2. **Observability** — kube-prometheus-stack, Loki, Grafana dashboards
+3. **Remote state** — S3 backend with encryption and state locking
+4. **Ingress** — replace ingress-nginx with Gateway API or another maintained controller
+5. **IRSA** — IAM roles for service accounts (the OIDC provider already exists, no role uses it yet)

@@ -21,22 +21,9 @@ This repository focuses on **infrastructure and GitOps**. The application source
 
 How it works today:
 
-```mermaid
-flowchart LR
-    dev["Application repo<br/>(separate)"] -- "docker build + push<br/>(by hand)" --> ecr[("Amazon ECR")]
-    dev -- "edit image tag in<br/>helm/*/values.yaml" --> git["This repo<br/>Helm charts + ArgoCD apps"]
-    git -- "watches main" --> argo["ArgoCD"]
+![How a change in Git reaches the cluster](docs/architecture.svg)
 
-    subgraph aws["AWS VPC (Terraform)"]
-        subgraph eks["Amazon EKS, private subnets"]
-            argo -- "sync + self-heal" --> apps["Frontend + Backend<br/>behind NGINX Ingress"]
-        end
-        apps --> rds[("RDS PostgreSQL<br/>private subnets")]
-    end
-
-    ecr -. "image pull" .-> apps
-    user(["Browser"]) -- "HTTP via load balancer" --> apps
-```
+<sub>Animated diagram, drawn by `docs/make_architecture_svg.py`.</sub>
 
 Planned: a GitHub Actions pipeline in the application repository that does the build, push and tag update steps. The CI in this repository only checks the Terraform and Helm files.
 
